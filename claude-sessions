@@ -3,7 +3,7 @@
 #   claude-sessions               ↑↓ move · p purge the highlighted session · q quit
 #   claude-sessions --list        print the list
 #   claude-sessions --purge <id>  purge one session by id
-# Purging removes every trace of a session. Running sessions (●) are never purged.
+# Purging removes every trace of a session, including connector logs. Running sessions (●) are never purged.
 # Works with bash 3.2 (macOS) and any Linux bash.
 set -uo pipefail
 C=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
@@ -34,6 +34,21 @@ purge() {   # every trace of one session: transcript, subagent logs, undo histor
   rm -rf -- "$f" "${f%.jsonl}" "$C/file-history/$id" "$C/session-env/$id"
   rmdir -- "$(dirname "$f")" 2>/dev/null   # the project folder, once nothing is left in it
   if [ -f "$h" ]; then grep -v "\"sessionId\":\"$id\"" "$h" >"$h.tmp"; mv -f "$h.tmp" "$h"; fi
+  # the "last session" pointer in Claude Code's settings file and its rotating backups
+  local g cfg=$HOME/.claude.json
+  [ -n "${CLAUDE_CONFIG_DIR:-}" ] && cfg=$C/.claude.json
+  for g in "$cfg" "$C"/backups/.claude.json.backup.*; do
+    { [ -f "$g" ] && grep -q "\"lastSessionId\": *\"$id\"" "$g"; } || continue
+    sed "s/\"lastSessionId\": *\"$id\"/\"lastSessionId\": \"\"/" "$g" >"$g.tmp" && mv -f "$g.tmp" "$g"
+  done
+  # connector (MCP) logs: one file per run, every line tagged with its session
+  for g in "$HOME/Library/Caches/claude-cli-nodejs" "${XDG_CACHE_HOME:-$HOME/.cache}/claude-cli-nodejs"; do
+    [ -d "$g" ] || continue
+    grep -rl --include='*.jsonl' "\"sessionId\":\"$id\"" "$g" 2>/dev/null | while IFS= read -r l; do
+      grep -v "\"sessionId\":\"$id\"" "$l" >"$l.tmp"
+      if [ -s "$l.tmp" ]; then mv -f "$l.tmp" "$l"; else rm -f "$l" "$l.tmp"; fi
+    done
+  done
 }
 
 row() {   # ● topic · folder, cut to the screen width

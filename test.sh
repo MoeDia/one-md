@@ -26,7 +26,12 @@ printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s2.jsonl"
 printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s3.jsonl"
 printf '%s\n' '{"display":"first prompt of s2","sessionId":"s2"}' '{"display":"s3 prompt","sessionId":"s3"}' >"$c/history.jsonl"
 echo "{\"pid\":$$,\"sessionId\":\"s3\"}" >"$c/sessions/1.json"
-cs() { CLAUDE_CONFIG_DIR=$c "$here/claude-sessions" "$@"; }
+cs() { HOME=$c CLAUDE_CONFIG_DIR=$c "$here/claude-sessions" "$@"; }   # fake home: real caches untouched
+printf '{\n  "projects": {\n    "/p": {\n      "lastSessionId": "s1",\n      "x": 1\n    }\n  }\n}\n' >"$c/.claude.json"
+mkdir -p "$c/backups" "$c/Library/Caches/claude-cli-nodejs/-p/mcp-logs-x" "$c/.cache/claude-cli-nodejs/-p/mcp-logs-y"
+cp "$c/.claude.json" "$c/backups/.claude.json.backup.1"
+echo '{"debug":"a","sessionId":"s1"}' >"$c/Library/Caches/claude-cli-nodejs/-p/mcp-logs-x/run1.jsonl"
+printf '%s\n' '{"debug":"b","sessionId":"s1"}' '{"debug":"c","sessionId":"s2"}' >"$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
 t "sessions: lists all three" bash -c "[ \"\$(CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | wc -l)\" -eq 3 ]"
 t "sessions: shows Claude's title" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'Fix the login page'"
 t "sessions: falls back to the first prompt" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'first prompt of s2'"
@@ -42,9 +47,15 @@ t "sessions: its prompt history kept" grep -q s3 "$c/history.jsonl"
 t "sessions: the other one kept" test -f "$c/projects/-p/s2.jsonl"
 tn "sessions: purged transcript gone" test -e "$c/projects/-p/s1.jsonl"
 tn "sessions: its other traces gone" bash -c "ls -d $c/projects/-p/s1 $c/file-history/s1 $c/session-env/s1 2>/dev/null | grep -q ."
+tn "sessions: its last-session pointer cleared" grep -q '"s1"' "$c/.claude.json"
+t "sessions: settings file still valid JSON" python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$c/.claude.json"
+tn "sessions: and in the settings backups" grep -q '"s1"' "$c/backups/.claude.json.backup.1"
+tn "sessions: its connector log deleted" test -e "$c/Library/Caches/claude-cli-nodejs/-p/mcp-logs-x/run1.jsonl"
+tn "sessions: its lines gone from a shared log" grep -q '"s1"' "$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
+t "sessions: other sessions' log lines kept" grep -q '"s2"' "$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
 if command -v script >/dev/null && script -q /dev/null true </dev/null >/dev/null 2>&1; then   # macOS-style script(1)
   touch -t 203001010000 "$c/projects/-p/s2.jsonl"   # newest, so it's the highlighted top row
-  (sleep 1; printf 'p'; sleep 0.5; printf 'q') | CLAUDE_CONFIG_DIR=$c TERM=xterm script -q /dev/null "$here/claude-sessions" >/dev/null 2>&1
+  (sleep 1; printf 'p'; sleep 0.5; printf 'q') | HOME=$c CLAUDE_CONFIG_DIR=$c TERM=xterm script -q /dev/null "$here/claude-sessions" >/dev/null 2>&1
   tn "sessions: p in the app purges the highlighted one" test -e "$c/projects/-p/s2.jsonl"
 fi
 tn "sessions: refuses an unknown option" cs --nope

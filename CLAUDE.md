@@ -42,6 +42,7 @@ Settle everything while the user is there, then work without stopping:
 - Never try the same fix more than twice: note what was tried and move to the next task. Stop the run if three tasks in a row change nothing.
 
 ## How work is done
+- Clone every repository into `~/repos/<name>`, on any OS. Create `~/repos` first if it doesn't exist.
 - Plan anything non-trivial first: the goal in one sentence, what changes for the user, how it will be tested, what's out of scope, how to undo it.
 - Small changes: one task, one commit. Split changes over a few hundred lines, and files before they grow past a few hundred lines.
 - A fix lands with a test that was seen to fail first. Break each new check once on purpose and watch it go red; a check that can't fail looks just like one that passes.

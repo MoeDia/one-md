@@ -42,7 +42,7 @@ Safe to run again. Any `~/.claude/CLAUDE.md` already there is deleted and replac
 claude-sessions
 ```
 
-Lists your sessions newest first, each with its topic and the folder it ran in. `↑ ↓` to move, `p` to purge the highlighted session, `q` to quit. Purging removes every trace of that session (transcript, subagent logs, undo history and its prompt history) at once, with no undo. Running sessions (●) are never purged.
+Lists your sessions newest first, each with its topic and the folder it ran in. `↑ ↓` to move, `p` to purge the highlighted session, `q` to quit. Purging removes every trace of that session at once, with no undo: transcript, subagent logs, undo history, prompt history, connector logs and the "last session" pointer in Claude Code's settings. Running sessions (●) are never purged.
 
 ## Read before installing
 
