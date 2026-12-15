@@ -8,34 +8,61 @@
 set -uo pipefail
 C=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 
+alive() {   # process $1 is still the Claude Code that wrote the marker (started at $2, UTC), not a reused number
+  kill -0 "$1" 2>/dev/null || return 1
+  [ -n "$2" ] || return 0
+  [ "$(TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/ $//')" = "$(echo "$2" | tr -s ' ')" ] && return 0
+  grep -qi claude <<<"$(ps -o comm= -p "$1" 2>/dev/null)"
+}
+
 load() {
   ids=() files=() dirs=() topics=() live=()
-  local running=" " f p s
+  local running=" " f p s h="$C/history.jsonl"
   for f in "$C"/sessions/*.json; do                      # sessions open right now
     [ -f "$f" ] || continue
     p=$(grep -o '"pid":[0-9]*' "$f" | cut -d: -f2); s=$(grep -o '"sessionId":"[^"]*"' "$f" | cut -d'"' -f4)
-    [ -n "$p" ] && kill -0 "$p" 2>/dev/null && running="$running$s "
+    [ -n "$p" ] && alive "$p" "$(grep -o '"procStart":"[^"]*"' "$f" | cut -d'"' -f4)" && running="$running$s "
   done
-  local list; list=$(ls -t "$C"/projects/*/*.jsonl 2>/dev/null) || return 0
+  local list id t d; list=$(ls -t "$C"/projects/*/*.jsonl 2>/dev/null)
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    local id t d
     id=$(basename "$f" .jsonl)
     t=$(grep -o '"\(customTitle\|aiTitle\)":"[^"]*"' "$f" | tail -1 | cut -d'"' -f4)
-    [ -n "$t" ] || t=$(grep "\"sessionId\":\"$id\"" "$C/history.jsonl" 2>/dev/null | head -1 | sed 's/.*"display":"\([^"]*\)".*/\1/')
+    [ -n "$t" ] || t=$(grep "\"sessionId\":\"$id\"" "$h" 2>/dev/null | head -1 | sed 's/.*"display":"\([^"]*\)".*/\1/')
     d=$(grep -m1 -o '"cwd":"[^"]*"' "$f" | cut -d'"' -f4)
     ids+=("$id") files+=("$f") topics+=("${t:-(untitled)}") dirs+=("${d:-?}")
     case $running in *" $id "*) live+=(1) ;; *) live+=(0) ;; esac
   done <<<"$list"
+  # sessions with no transcript yet (or any more): known only from their env folder, prompt history or running marker
+  local seen=" ${ids[*]-} " l
+  for id in $( { ls "$C/session-env" 2>/dev/null; grep -o '"sessionId":"[^"]*"' "$h" 2>/dev/null | cut -d'"' -f4; echo "$running"; } | tr ' ' '\n' | sort -u); do
+    case $seen in *" $id "*) continue ;; esac
+    l=$(grep "\"sessionId\":\"$id\"" "$h" 2>/dev/null | head -1)
+    t=$(printf '%s' "$l" | grep -o '"display":"[^"]*"' | head -1 | cut -d'"' -f4)
+    d=$(printf '%s' "$l" | grep -o '"project":"[^"]*"' | head -1 | cut -d'"' -f4)
+    ids+=("$id") files+=("") topics+=("${t:-(untitled)}") dirs+=("${d:-?}")
+    case $running in *" $id "*) live+=(1) ;; *) live+=(0) ;; esac
+  done
 }
 
 purge() {   # every trace of one session: transcript, subagent logs, undo history, env, prompt history
   local id=$1 f=$2 h="$C/history.jsonl"
-  rm -rf -- "$f" "${f%.jsonl}" "$C/file-history/$id" "$C/session-env/$id"
-  rmdir -- "$(dirname "$f")" 2>/dev/null   # the project folder, once nothing is left in it
+  if [ -n "$f" ]; then
+    rm -rf -- "$f" "${f%.jsonl}"
+    rmdir -- "$(dirname "$f")" 2>/dev/null   # the project folder, once nothing is left in it
+  fi
+  rm -rf -- "$C/file-history/$id" "$C/session-env/$id"
+  local g
+  for g in "${CLAUDE_SESSIONS_TMP:-/tmp/claude-$(id -u)}"/*/"$id"; do   # its temp folder (scratch files, task output)
+    [ -d "$g" ] || continue
+    rm -rf -- "$g"; rmdir -- "$(dirname "$g")" 2>/dev/null
+  done
+  for g in "$C"/sessions/*.json; do   # a running marker left behind by a crash
+    [ -f "$g" ] && grep -q "\"sessionId\":\"$id\"" "$g" && rm -f -- "$g" "${g%.json}".*.key
+  done
   if [ -f "$h" ]; then grep -v "\"sessionId\":\"$id\"" "$h" >"$h.tmp"; mv -f "$h.tmp" "$h"; fi
   # the "last session" pointer in Claude Code's settings file and its rotating backups
-  local g cfg=$HOME/.claude.json
+  local cfg=$HOME/.claude.json
   [ -n "${CLAUDE_CONFIG_DIR:-}" ] && cfg=$C/.claude.json
   for g in "$cfg" "$C"/backups/.claude.json.backup.*; do
     { [ -f "$g" ] && grep -q "\"lastSessionId\": *\"$id\"" "$g"; } || continue

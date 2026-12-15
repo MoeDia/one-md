@@ -53,6 +53,23 @@ tn "sessions: and in the settings backups" grep -q '"s1"' "$c/backups/.claude.js
 tn "sessions: its connector log deleted" test -e "$c/Library/Caches/claude-cli-nodejs/-p/mcp-logs-x/run1.jsonl"
 tn "sessions: its lines gone from a shared log" grep -q '"s1"' "$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
 t "sessions: other sessions' log lines kept" grep -q '"s2"' "$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
+# the session's temp folder
+mkdir -p "$c/tmp/-p/s7/tasks" "$c/tmp/-p/s2"; printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s7.jsonl"
+cst() { HOME=$c CLAUDE_CONFIG_DIR=$c CLAUDE_SESSIONS_TMP=$c/tmp "$here/claude-sessions" "$@"; }
+t "sessions: purges one with a temp folder" cst --purge s7
+tn "sessions: its temp folder gone" test -e "$c/tmp/-p/s7"
+t "sessions: other temp folders kept" test -d "$c/tmp/-p/s2"
+# a leftover running marker whose process number now belongs to another program
+printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s5.jsonl"
+echo "{\"pid\":$$,\"sessionId\":\"s5\",\"procStart\":\"Mon Jan  1 00:00:00 2001\"}" >"$c/sessions/2.json"; touch "$c/sessions/2.abc.key"
+t "sessions: a stale running marker doesn't block purging" cs --purge s5
+tn "sessions: the stale marker is removed" bash -c "ls $c/sessions/2.json $c/sessions/2.abc.key 2>/dev/null | grep -q ."
+t "sessions: a real running marker kept" test -f "$c/sessions/1.json"
+# a new session with no transcript yet
+mkdir -p "$c/session-env/s6"; echo '{"display":"brand new one","project":"/q","sessionId":"s6"}' >>"$c/history.jsonl"
+t "sessions: lists a session with no transcript" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'brand new one.*/q\$'"
+t "sessions: purges a session with no transcript" cs --purge s6
+tn "sessions: its traces gone" bash -c "ls -d $c/session-env/s6 2>/dev/null | grep -q . || grep -q s6 $c/history.jsonl"
 if command -v script >/dev/null && script -q /dev/null true </dev/null >/dev/null 2>&1; then   # macOS-style script(1)
   touch -t 203001010000 "$c/projects/-p/s2.jsonl"   # newest, so it's the highlighted top row
   (sleep 1; printf 'p'; sleep 0.5; printf 'q') | HOME=$c CLAUDE_CONFIG_DIR=$c TERM=xterm script -q /dev/null "$here/claude-sessions" >/dev/null 2>&1
