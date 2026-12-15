@@ -52,7 +52,10 @@ tn "and keeps no copy of the old one" bash -c "ls -A $h/.claude | grep -v '^CLAU
 echo "linked rules" >"$h/elsewhere"; rm -f "$h/.claude/CLAUDE.md"; ln -s "$h/elsewhere" "$h/.claude/CLAUDE.md"
 t "replaces a link too" run
 tn "with a real file" test -L "$h/.claude/CLAUDE.md"
-t "without touching what it pointed to" grep -q 'linked rules' "$h/elsewhere"
+tn "and deletes the file it pointed to" test -e "$h/elsewhere"
+mkdir -p "$h/dots"; echo "relative" >"$h/dots/rules.md"; rm -f "$h/.claude/CLAUDE.md"; ln -s ../dots/rules.md "$h/.claude/CLAUDE.md"
+t "replaces a relative link" run
+tn "and deletes its file too" test -e "$h/dots/rules.md"
 t "uninstall runs" run --uninstall
 tn "uninstall removes CLAUDE.md" test -e "$h/.claude/CLAUDE.md"
 tn "uninstall removes claude-sessions" test -e "$h/.local/bin/claude-sessions"
