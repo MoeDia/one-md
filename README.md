@@ -17,7 +17,7 @@ This puts `CLAUDE.md` at `~/.claude/CLAUDE.md`, which Claude Code reads at the s
 | Update | `cd one-md && git pull && ./install.sh` |
 | Remove | `one-md/install.sh --uninstall` |
 
-Safe to run again. An existing `~/.claude/CLAUDE.md` is kept as `CLAUDE.md.bak-<date>`, and `--uninstall` puts it back. If that file is a link (a dotfiles repo, say), it's left alone.
+Safe to run again. Any `~/.claude/CLAUDE.md` already there is replaced, not kept: copy it somewhere first if you want it.
 
 ## What it makes Claude do
 

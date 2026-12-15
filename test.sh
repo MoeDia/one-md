@@ -45,17 +45,17 @@ t "installs into an empty home" run
 t "the installed file is identical" cmp -s "$here/CLAUDE.md" "$h/.claude/CLAUDE.md"
 t "claude-sessions installed and runnable" test -x "$h/.local/bin/claude-sessions"
 t "running again changes nothing" bash -c "HOME=$h '$here/install.sh' | grep -q 'Already up to date'"
-tn "and makes no backup" bash -c "ls $h/.claude/CLAUDE.md.bak-* 2>/dev/null | grep -q ."
-echo "my own rules" >"$h/.claude/CLAUDE.md"; sleep 1
+echo "my own rules" >"$h/.claude/CLAUDE.md"
 t "replaces a different file" run
-t "but keeps it as a backup" bash -c "grep -q 'my own rules' $h/.claude/CLAUDE.md.bak-*"
-t "uninstall brings the backup back" run --uninstall
-t "the old file is back" grep -q 'my own rules' "$h/.claude/CLAUDE.md"
+t "with ours" cmp -s "$here/CLAUDE.md" "$h/.claude/CLAUDE.md"
+tn "and keeps no copy of the old one" bash -c "ls -A $h/.claude | grep -v '^CLAUDE.md$' | grep -q ."
+echo "linked rules" >"$h/elsewhere"; rm -f "$h/.claude/CLAUDE.md"; ln -s "$h/elsewhere" "$h/.claude/CLAUDE.md"
+t "replaces a link too" run
+tn "with a real file" test -L "$h/.claude/CLAUDE.md"
+t "without touching what it pointed to" grep -q 'linked rules' "$h/elsewhere"
+t "uninstall runs" run --uninstall
+tn "uninstall removes CLAUDE.md" test -e "$h/.claude/CLAUDE.md"
 tn "uninstall removes claude-sessions" test -e "$h/.local/bin/claude-sessions"
-rm -f "$h/.claude/CLAUDE.md"; ln -s /dev/null "$h/.claude/CLAUDE.md"
-tn "a linked file is never overwritten" run
-t "and is left as it was" test -L "$h/.claude/CLAUDE.md"
-rm -f "$h/.claude/CLAUDE.md"
 t "uninstall with nothing there is fine" run --uninstall
 mv "$here/CLAUDE.md" "$h/hidden"; tn "refuses when CLAUDE.md is missing" run; mv "$h/hidden" "$here/CLAUDE.md"
 

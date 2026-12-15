@@ -1,55 +1,36 @@
 #!/usr/bin/env bash
 # install.sh: puts this repo's CLAUDE.md at ~/.claude/CLAUDE.md, where Claude Code loads it in every
 # session, and the claude-sessions tool in ~/.local/bin. Works on macOS and Linux. Safe to run again.
-# A different CLAUDE.md already there is kept as a dated backup.
+# Whatever CLAUDE.md is already there is replaced, not kept.
 #   ./install.sh              install or update
-#   ./install.sh --uninstall  remove both, and bring back the newest CLAUDE.md backup if there is one
+#   ./install.sh --uninstall  remove both
 set -Eeuo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 src=$here/CLAUDE.md
-dir=$HOME/.claude
-dst=$dir/CLAUDE.md
+dst=$HOME/.claude/CLAUDE.md
 bin=$HOME/.local/bin
 tool=$bin/claude-sessions
 
-[[ -s $src ]] || { echo "CLAUDE.md is missing next to install.sh." >&2; exit 1; }
-
-# A link means another tool manages this file (for example a dotfiles repo), so it's left alone.
-if [[ -L $dst ]]; then
-  echo "$dst is a link to another file. Update that file instead, or remove the link and run this again." >&2
-  exit 1
-fi
-
 if [[ ${1:-} == --uninstall ]]; then
-  [[ -f $tool ]] && rm -f "$tool" && echo "Removed claude-sessions."
-  [[ -e $dst ]] || { echo "Nothing else to remove."; exit 0; }
-  latest=$(find "$dir" -maxdepth 1 -name 'CLAUDE.md.bak-*' | sort | tail -1)
-  if [[ -n $latest ]]; then mv -f "$latest" "$dst"; echo "Removed, and restored $(basename "$latest")."
-  else rm -f "$dst"; echo "Removed."; fi
+  rm -f "$dst" "$tool"
+  echo "Removed $dst and claude-sessions."
   exit 0
 fi
 
-mkdir -p "$bin"
-cp "$here/claude-sessions" "$tool"
-chmod 755 "$tool"
+[[ -s $src ]] || { echo "CLAUDE.md is missing next to install.sh." >&2; exit 1; }
+
+mkdir -p "$bin" "$(dirname "$dst")"
+install -m 755 "$here/claude-sessions" "$tool"
 case ":$PATH:" in
   *":$bin:"*) ;;
   *) echo "Add $bin to your PATH to run claude-sessions by name (or run $tool)." ;;
 esac
 
-mkdir -p "$dir"
-if [[ -e $dst ]] && cmp -s "$src" "$dst"; then
+if [[ -f $dst && ! -L $dst ]] && cmp -s "$src" "$dst"; then
   echo "Already up to date: $dst"
   exit 0
 fi
-if [[ -e $dst ]]; then
-  backup=$dst.bak-$(date +%Y%m%d-%H%M%S)
-  cp -p "$dst" "$backup"
-  echo "Kept your old file as $(basename "$backup")."
-fi
-tmp=$(mktemp "$dir/.CLAUDE.md.XXXXXX")
-cp "$src" "$tmp"
-chmod 644 "$tmp"
-mv -f "$tmp" "$dst"
+rm -f "$dst"
+install -m 644 "$src" "$dst"
 echo "Installed: $dst"
 echo "Check it in Claude Code with: /memory"
