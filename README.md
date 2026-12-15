@@ -39,21 +39,10 @@ Safe to run again. Any `~/.claude/CLAUDE.md` already there is deleted and replac
 ## claude-sessions
 
 ```bash
-claude-sessions             # browse
-claude-sessions --list      # print the list
-claude-sessions --purge     # delete every session that isn't running
+claude-sessions
 ```
 
-| Key | |
-|---|---|
-| `↑ ↓` or `j k` | move |
-| `space` · `a` | mark one · mark all |
-| `d` | delete marked (or the one under the cursor) |
-| `P` | purge everything |
-| `r` | resume in Claude Code |
-| `q` | quit |
-
-Each row shows the date, size, folder and title. Deleting removes every trace: the transcript, subagent logs, undo history and the session's lines in your prompt history. Running sessions (●) are never touched. Deletion can't be undone, so it always asks first.
+Lists your sessions newest first, each with its topic and the folder it ran in. `↑ ↓` to move, `p` to purge the highlighted session, `q` to quit. Purging removes every trace of that session (transcript, subagent logs, undo history and its prompt history) at once, with no undo. Running sessions (●) are never purged.
 
 ## Read before installing
 

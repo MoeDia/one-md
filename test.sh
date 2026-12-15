@@ -30,11 +30,20 @@ cs() { CLAUDE_CONFIG_DIR=$c "$here/claude-sessions" "$@"; }
 t "sessions: lists all three" bash -c "[ \"\$(CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | wc -l)\" -eq 3 ]"
 t "sessions: shows Claude's title" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'Fix the login page'"
 t "sessions: falls back to the first prompt" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'first prompt of s2'"
-t "sessions: purge runs" cs --purge -y
+t "sessions: shows the folder" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q '/p\$'"
+t "sessions: purges one" cs --purge s1
+tn "sessions: refuses a running one" cs --purge s3
+tn "sessions: refuses an unknown id" cs --purge nope
 t "sessions: running session kept" test -f "$c/projects/-p/s3.jsonl"
 t "sessions: its prompt history kept" grep -q s3 "$c/history.jsonl"
-tn "sessions: purged transcripts gone" bash -c "ls $c/projects/-p/s1.jsonl $c/projects/-p/s2.jsonl 2>/dev/null | grep -q ."
-tn "sessions: their other traces gone" bash -c "ls -d $c/projects/-p/s1 $c/file-history/s1 $c/session-env/s1 2>/dev/null | grep -q . || grep -q s2 $c/history.jsonl"
+t "sessions: the other one kept" test -f "$c/projects/-p/s2.jsonl"
+tn "sessions: purged transcript gone" test -e "$c/projects/-p/s1.jsonl"
+tn "sessions: its other traces gone" bash -c "ls -d $c/projects/-p/s1 $c/file-history/s1 $c/session-env/s1 2>/dev/null | grep -q ."
+if command -v script >/dev/null && script -q /dev/null true </dev/null >/dev/null 2>&1; then   # macOS-style script(1)
+  touch -t 203001010000 "$c/projects/-p/s2.jsonl"   # newest, so it's the highlighted top row
+  (sleep 1; printf 'p'; sleep 0.5; printf 'q') | CLAUDE_CONFIG_DIR=$c TERM=xterm script -q /dev/null "$here/claude-sessions" >/dev/null 2>&1
+  tn "sessions: p in the app purges the highlighted one" test -e "$c/projects/-p/s2.jsonl"
+fi
 tn "sessions: refuses an unknown option" cs --nope
 rm -rf "$c"
 

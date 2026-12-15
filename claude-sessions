@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# claude-sessions: list, resume and delete the Claude Code sessions stored on this computer.
-#   claude-sessions            interactive list
-#   claude-sessions --list     print the list and exit
-#   claude-sessions --purge    delete every session that isn't running (asks first; -y skips the question)
-# Running sessions are never deleted. Works with bash 3.2 (macOS) and any Linux bash.
+# claude-sessions: the Claude Code sessions stored on this computer, by topic and folder.
+#   claude-sessions               ↑↓ move · p purge the highlighted session · q quit
+#   claude-sessions --list        print the list
+#   claude-sessions --purge <id>  purge one session by id
+# Purging removes every trace of a session. Running sessions (●) are never purged.
+# Works with bash 3.2 (macOS) and any Linux bash.
 set -uo pipefail
 C=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
-ids=() files=() dates=() sizes=() dirs=() titles=() live=() marked=()
 
 load() {
-  ids=() files=() dates=() sizes=() dirs=() titles=() live=() marked=()
+  ids=() files=() dirs=() topics=() live=()
   local running=" " f p s
   for f in "$C"/sessions/*.json; do                      # sessions open right now
     [ -f "$f" ] || continue
@@ -24,47 +24,40 @@ load() {
     t=$(grep -o '"\(customTitle\|aiTitle\)":"[^"]*"' "$f" | tail -1 | cut -d'"' -f4)
     [ -n "$t" ] || t=$(grep "\"sessionId\":\"$id\"" "$C/history.jsonl" 2>/dev/null | head -1 | sed 's/.*"display":"\([^"]*\)".*/\1/')
     d=$(grep -m1 -o '"cwd":"[^"]*"' "$f" | cut -d'"' -f4)
-    ids+=("$id") files+=("$f") titles+=("${t:-(untitled)}") dirs+=("${d:-?}") marked+=(0)
-    dates+=("$(date -r "$f" '+%b %d %H:%M' 2>/dev/null)")
-    sizes+=("$(du -h "$f" | cut -f1)")
+    ids+=("$id") files+=("$f") topics+=("${t:-(untitled)}") dirs+=("${d:-?}")
     case $running in *" $id "*) live+=(1) ;; *) live+=(0) ;; esac
   done <<<"$list"
 }
 
-remove() {   # every trace of one session: transcript, subagent logs, undo history, env, prompt history
+purge() {   # every trace of one session: transcript, subagent logs, undo history, env, prompt history
   local id=$1 f=$2 h="$C/history.jsonl"
   rm -rf -- "$f" "${f%.jsonl}" "$C/file-history/$id" "$C/session-env/$id"
   rmdir -- "$(dirname "$f")" 2>/dev/null   # the project folder, once nothing is left in it
   if [ -f "$h" ]; then grep -v "\"sessionId\":\"$id\"" "$h" >"$h.tmp"; mv -f "$h.tmp" "$h"; fi
 }
 
-row() {   # one line of the list, cut to the screen width
-  local i=$1 w=${2:-200} m=' ' l=' '
-  [ "${marked[$i]}" = 1 ] && m='✓'; [ "${live[$i]}" = 1 ] && l='●'
-  local dir=${dirs[$i]/#$HOME/\~}
-  printf '%s%s %-12s %5s  %-22.22s  %s' "$m" "$l" "${dates[$i]}" "${sizes[$i]}" "$dir" "${titles[$i]}" | cut -c1-"$w"
-}
-
-purge_all() {
-  local i n=0
-  for i in "${!ids[@]}"; do [ "${live[$i]}" = 1 ] || { remove "${ids[$i]}" "${files[$i]}"; n=$((n + 1)); }; done
-  echo "Deleted $n session(s)."
+row() {   # ● topic · folder, cut to the screen width
+  local i=$1 w=${2:-200} l=' '
+  [ "${live[$i]}" = 1 ] && l='●'
+  printf '%s %-48.48s  %s' "$l" "${topics[$i]}" "${dirs[$i]/#$HOME/\~}" | cut -c1-"$w"
 }
 
 case ${1:-} in
   --list) load; [ ${#ids[@]} -eq 0 ] && { echo "No sessions."; exit 0; }
           for i in "${!ids[@]}"; do printf '%s\n' "$(row "$i")"; done; exit 0 ;;
-  --purge) load; n=0; for i in "${!ids[@]}"; do [ "${live[$i]}" = 1 ] || n=$((n + 1)); done
-           [ $n -eq 0 ] && { echo "Nothing to delete."; exit 0; }
-           if [ "${2:-}" != -y ]; then read -r -p "Delete $n session(s)? This can't be undone. [y/N] " a; [ "$a" = y ] || exit 1; fi
-           purge_all; exit 0 ;;
-  -h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --purge) load; for i in "${!ids[@]}"; do
+             if [ "${ids[$i]}" = "${2:-}" ]; then
+               [ "${live[$i]}" = 1 ] && { echo "Running, not purged."; exit 1; }
+               purge "${ids[$i]}" "${files[$i]}"; echo "Purged."; exit 0
+             fi; done
+           echo "No session with id ${2:-}."; exit 1 ;;
+  -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   "") ;;
   *) echo "unknown option: $1 (try --help)"; exit 1 ;;
 esac
-[ -t 0 ] || { echo "Not a terminal: use --list or --purge."; exit 1; }
+[ -t 0 ] || { echo "Not a terminal: use --list."; exit 1; }
 
-cur=0 top=0 msg=""
+cur=0 top=0
 quit() { printf '\033[?25h\033[?1049l'; exit 0; }
 trap quit INT TERM
 printf '\033[?1049h\033[?25l'
@@ -73,29 +66,18 @@ while true; do
   rows=$(tput lines 2>/dev/null || echo 24) cols=$(tput cols 2>/dev/null || echo 80)
   n=${#ids[@]} h=$((rows - 4))
   [ $cur -ge "$n" ] && cur=$((n > 0 ? n - 1 : 0)); [ $cur -lt $top ] && top=$cur; [ $cur -ge $((top + h)) ] && top=$((cur - h + 1))
-  printf '\033[H\033[2J\033[1mClaude sessions\033[0m  %d  · ● running (kept)\n\n' "$n"
+  printf '\033[H\033[2J\033[1mClaude sessions\033[0m  %d\n\n' "$n"
   [ "$n" -eq 0 ] && echo "  No sessions."
   i=$top; while [ $i -lt "$n" ] && [ $i -lt $((top + h)) ]; do
     if [ $i -eq $cur ]; then printf '\033[7m%s\033[0m\n' "$(row $i "$cols")"; else printf '%s\n' "$(row $i "$cols")"; fi
     i=$((i + 1)); done
-  printf '\033[%d;1H\033[2m↑↓ move · space mark · a all · d delete · P purge all · r resume · q quit\033[0m  %s' "$rows" "$msg"
-  msg=""
+  printf '\033[%d;1H\033[2m↑↓ move · p purge · q quit · ● running (kept)\033[0m' "$rows"
   IFS= read -rsn1 k
   [ "$k" = $'\033' ] && { read -rsn2 k2; k=$k$k2; }
   case $k in
     q) quit ;;
-    k|$'\033[A') [ $cur -gt 0 ] && cur=$((cur - 1)) ;;
-    j|$'\033[B') [ $cur -lt $((n - 1)) ] && cur=$((cur + 1)) ;;
-    " ") [ "$n" -gt 0 ] && [ "${live[$cur]}" = 0 ] && marked[cur]=$((1 - marked[cur])); [ $cur -lt $((n - 1)) ] && cur=$((cur + 1)) ;;
-    a) for i in "${!ids[@]}"; do [ "${live[$i]}" = 0 ] && marked[i]=1; done ;;
-    d) sel=(); for i in "${!ids[@]}"; do [ "${marked[$i]}" = 1 ] && sel+=("$i"); done
-       [ ${#sel[@]} -eq 0 ] && [ "$n" -gt 0 ] && [ "${live[$cur]}" = 0 ] && sel=("$cur")
-       if [ ${#sel[@]} -eq 0 ]; then msg="running sessions are kept"
-       else printf '\r\033[2K\033[1mDelete %d session(s)? [y/N]\033[0m ' "${#sel[@]}"; read -rsn1 a
-            if [ "$a" = y ]; then for i in "${sel[@]}"; do remove "${ids[$i]}" "${files[$i]}"; done; msg="deleted ${#sel[@]}"; load; fi; fi ;;
-    P) printf '\r\033[2K\033[1mDelete ALL sessions that aren'"'"'t running? [y/N]\033[0m '; read -rsn1 a
-       [ "$a" = y ] && { msg=$(purge_all); load; } ;;
-    r) if [ "$n" -gt 0 ] && cd "${dirs[$cur]}" 2>/dev/null; then printf '\033[?25h\033[?1049l'; exec claude --resume "${ids[$cur]}"
-       elif [ "$n" -gt 0 ]; then msg="its folder ${dirs[$cur]} is gone"; fi ;;
+    $'\033[A') [ $cur -gt 0 ] && cur=$((cur - 1)) ;;
+    $'\033[B') [ $cur -lt $((n - 1)) ] && cur=$((cur + 1)) ;;
+    p) [ "$n" -gt 0 ] && [ "${live[$cur]}" = 0 ] && { purge "${ids[$cur]}" "${files[$cur]}"; load; } ;;
   esac
 done
