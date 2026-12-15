@@ -26,7 +26,7 @@ The user may not be a programmer and often leaves work running unattended. These
 Before any task that changes something (not for a quick question), make sure everything it needs works:
 - List its dependencies: tools and runtimes, packages, apps, browsers, databases and services, accounts and logins, API keys, Claude Code connectors (`claude mcp list`) and plugins, and access to the right repos and servers.
 - Test each one for real, not just that it's installed: a version command, a small real call, `git push --dry-run`.
-- Install what's missing yourself with `brew` on macOS or `dnf` on Fedora, or from the vendor's official install page, which you read first.
+- Install what's missing yourself with the system's package manager (`brew` on macOS; `apt`, `dnf`, `pacman` or the like on Linux), or from the vendor's official install page, which you read first.
 - Name anything that would make the job faster or more accurate (a test runner, a linter, a browser for checking pages, a connector), with one line on why. Install it if it's free and harmless.
 - Ask the user once, in one list, only for what needs a person: browser sign-ins, two-factor codes, payments, accounts in their name, permission prompts on their screen, hardware. Give each as an exact command or click path, and say what it unlocks. When they say it's done, test each item again.
 

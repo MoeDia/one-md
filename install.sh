@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# install.sh: puts this repo's CLAUDE.md at ~/.claude/CLAUDE.md, where Claude Code loads it in every session.
-# Safe to run again. A different file already there is kept as a dated backup.
+# install.sh: puts this repo's CLAUDE.md at ~/.claude/CLAUDE.md, where Claude Code loads it in every
+# session, and the claude-sessions tool in ~/.local/bin. Works on macOS and Linux. Safe to run again.
+# A different CLAUDE.md already there is kept as a dated backup.
 #   ./install.sh              install or update
-#   ./install.sh --uninstall  remove it, and bring back the newest backup if there is one
+#   ./install.sh --uninstall  remove both, and bring back the newest CLAUDE.md backup if there is one
 set -Eeuo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 src=$here/CLAUDE.md
 dir=$HOME/.claude
 dst=$dir/CLAUDE.md
+bin=$HOME/.local/bin
+tool=$bin/claude-sessions
 
 [[ -s $src ]] || { echo "CLAUDE.md is missing next to install.sh." >&2; exit 1; }
 
@@ -18,12 +21,21 @@ if [[ -L $dst ]]; then
 fi
 
 if [[ ${1:-} == --uninstall ]]; then
-  [[ -e $dst ]] || { echo "Nothing to remove."; exit 0; }
+  [[ -f $tool ]] && rm -f "$tool" && echo "Removed claude-sessions."
+  [[ -e $dst ]] || { echo "Nothing else to remove."; exit 0; }
   latest=$(find "$dir" -maxdepth 1 -name 'CLAUDE.md.bak-*' | sort | tail -1)
   if [[ -n $latest ]]; then mv -f "$latest" "$dst"; echo "Removed, and restored $(basename "$latest")."
   else rm -f "$dst"; echo "Removed."; fi
   exit 0
 fi
+
+mkdir -p "$bin"
+cp "$here/claude-sessions" "$tool"
+chmod 755 "$tool"
+case ":$PATH:" in
+  *":$bin:"*) ;;
+  *) echo "Add $bin to your PATH to run claude-sessions by name (or run $tool)." ;;
+esac
 
 mkdir -p "$dir"
 if [[ -e $dst ]] && cmp -s "$src" "$dst"; then

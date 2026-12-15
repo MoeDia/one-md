@@ -16,13 +16,34 @@ t "every section has content" python3 -c 'import re,sys; t=open(sys.argv[1]).rea
 tn "no personal names or projects in it" grep -qiE '\b(dia|mohamed|eldoush|fluvia|dialpip|extracto|fedokawaii|triad)\b' "$here/CLAUDE.md"
 t "every section is described in the README" python3 -c 'import re,sys; s=re.findall(r"^## (.+)$",open(sys.argv[1]).read(),re.M); r=open(sys.argv[2]).read(); sys.exit(0 if s and all(("| "+x+" |") in r for x in s) else 1)' "$here/CLAUDE.md" "$here/README.md"
 t "the README names no section the file lacks" python3 -c 'import re,sys; s=set(re.findall(r"^## (.+)$",open(sys.argv[1]).read(),re.M)); r=open(sys.argv[2]).read(); t=r[r.index("| Section"):].split("\n\n")[0]; rows=[l.split("|")[1].strip() for l in t.splitlines()[2:]]; sys.exit(0 if rows and all(x in s for x in rows) else 1)' "$here/CLAUDE.md" "$here/README.md"
-if command -v shellcheck >/dev/null; then t "shellcheck" shellcheck -S style "$here/install.sh" "$here/test.sh"; fi
+if command -v shellcheck >/dev/null; then t "shellcheck" shellcheck -S style "$here/install.sh" "$here/test.sh" "$here/claude-sessions"; fi
+
+# claude-sessions, on a made-up session folder
+c=$(mktemp -d)
+mkdir -p "$c/projects/-p" "$c/projects/-p/s1" "$c/sessions" "$c/file-history/s1" "$c/session-env/s1"
+printf '%s\n' '{"cwd":"/p"}' '{"type":"ai-title","aiTitle":"Fix the login page"}' >"$c/projects/-p/s1.jsonl"
+printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s2.jsonl"
+printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s3.jsonl"
+printf '%s\n' '{"display":"first prompt of s2","sessionId":"s2"}' '{"display":"s3 prompt","sessionId":"s3"}' >"$c/history.jsonl"
+echo "{\"pid\":$$,\"sessionId\":\"s3\"}" >"$c/sessions/1.json"
+cs() { CLAUDE_CONFIG_DIR=$c "$here/claude-sessions" "$@"; }
+t "sessions: lists all three" bash -c "[ \"\$(CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | wc -l)\" -eq 3 ]"
+t "sessions: shows Claude's title" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'Fix the login page'"
+t "sessions: falls back to the first prompt" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'first prompt of s2'"
+t "sessions: purge runs" cs --purge -y
+t "sessions: running session kept" test -f "$c/projects/-p/s3.jsonl"
+t "sessions: its prompt history kept" grep -q s3 "$c/history.jsonl"
+tn "sessions: purged transcripts gone" bash -c "ls $c/projects/-p/s1.jsonl $c/projects/-p/s2.jsonl 2>/dev/null | grep -q ."
+tn "sessions: their other traces gone" bash -c "ls -d $c/projects/-p/s1 $c/file-history/s1 $c/session-env/s1 2>/dev/null | grep -q . || grep -q s2 $c/history.jsonl"
+tn "sessions: refuses an unknown option" cs --nope
+rm -rf "$c"
 
 # The installer, in a throw-away home
 h=$(mktemp -d); trap 'rm -rf "$h"' EXIT
 run() { HOME=$h "$here/install.sh" "$@"; }
 t "installs into an empty home" run
 t "the installed file is identical" cmp -s "$here/CLAUDE.md" "$h/.claude/CLAUDE.md"
+t "claude-sessions installed and runnable" test -x "$h/.local/bin/claude-sessions"
 t "running again changes nothing" bash -c "HOME=$h '$here/install.sh' | grep -q 'Already up to date'"
 tn "and makes no backup" bash -c "ls $h/.claude/CLAUDE.md.bak-* 2>/dev/null | grep -q ."
 echo "my own rules" >"$h/.claude/CLAUDE.md"; sleep 1
@@ -30,6 +51,7 @@ t "replaces a different file" run
 t "but keeps it as a backup" bash -c "grep -q 'my own rules' $h/.claude/CLAUDE.md.bak-*"
 t "uninstall brings the backup back" run --uninstall
 t "the old file is back" grep -q 'my own rules' "$h/.claude/CLAUDE.md"
+tn "uninstall removes claude-sessions" test -e "$h/.local/bin/claude-sessions"
 rm -f "$h/.claude/CLAUDE.md"; ln -s /dev/null "$h/.claude/CLAUDE.md"
 tn "a linked file is never overwritten" run
 t "and is left as it was" test -L "$h/.claude/CLAUDE.md"
