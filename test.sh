@@ -32,12 +32,12 @@ mkdir -p "$c/backups" "$c/Library/Caches/claude-cli-nodejs/-p/mcp-logs-x" "$c/.c
 cp "$c/.claude.json" "$c/backups/.claude.json.backup.1"
 echo '{"debug":"a","sessionId":"s1"}' >"$c/Library/Caches/claude-cli-nodejs/-p/mcp-logs-x/run1.jsonl"
 printf '%s\n' '{"debug":"b","sessionId":"s1"}' '{"debug":"c","sessionId":"s2"}' >"$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
-t "sessions: lists all three" bash -c "[ \"\$(CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | wc -l)\" -eq 3 ]"
-t "sessions: shows Claude's title" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'Fix the login page'"
-t "sessions: falls back to the first prompt" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'first prompt of s2'"
-t "sessions: shows the folder" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q '/p\$'"
-printf '{"cwd":"%s/proj"}\n' "$HOME" >"$c/projects/-p/s4.jsonl"
-t "sessions: shows the home folder as ~" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q ' ~/proj\$'"
+t "sessions: lists all three" bash -c "[ \"\$(HOME=$c CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | wc -l)\" -eq 3 ]"
+t "sessions: shows Claude's title" bash -c "HOME=$c CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'Fix the login page'"
+t "sessions: falls back to the first prompt" bash -c "HOME=$c CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'first prompt of s2'"
+t "sessions: shows the folder" bash -c "HOME=$c CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q '/p\$'"
+printf '{"cwd":"%s/proj"}\n' "$c" >"$c/projects/-p/s4.jsonl"
+t "sessions: shows the home folder as ~" bash -c "HOME=$c CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q ' ~/proj\$'"
 rm -f "$c/projects/-p/s4.jsonl"
 t "sessions: purges one" cs --purge s1
 tn "sessions: refuses a running one" cs --purge s3
@@ -54,11 +54,12 @@ tn "sessions: its connector log deleted" test -e "$c/Library/Caches/claude-cli-n
 tn "sessions: its lines gone from a shared log" grep -q '"s1"' "$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
 t "sessions: other sessions' log lines kept" grep -q '"s2"' "$c/.cache/claude-cli-nodejs/-p/mcp-logs-y/run2.jsonl"
 # the session's temp folder
-mkdir -p "$c/tmp/-p/s7/tasks" "$c/tmp/-p/s2"; printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s7.jsonl"
-cst() { HOME=$c CLAUDE_CONFIG_DIR=$c CLAUDE_SESSIONS_TMP=$c/tmp "$here/claude-sessions" "$@"; }
+mkdir -p "$c/tmp/-p/s7/tasks" "$c/tmp/-p/s2" "$c/debug"; touch "$c/debug/s7.txt"; printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s7.jsonl"
+cst() { HOME=$c CLAUDE_CONFIG_DIR=$c CLAUDE_CODE_TMPDIR=$c/tmp "$here/claude-sessions" "$@"; }
 t "sessions: purges one with a temp folder" cst --purge s7
 tn "sessions: its temp folder gone" test -e "$c/tmp/-p/s7"
 t "sessions: other temp folders kept" test -d "$c/tmp/-p/s2"
+tn "sessions: its debug log gone" test -e "$c/debug/s7.txt"
 # a leftover running marker whose process number now belongs to another program
 printf '%s\n' '{"cwd":"/p"}' >"$c/projects/-p/s5.jsonl"
 echo "{\"pid\":$$,\"sessionId\":\"s5\",\"procStart\":\"Mon Jan  1 00:00:00 2001\"}" >"$c/sessions/2.json"; touch "$c/sessions/2.abc.key"
@@ -67,9 +68,27 @@ tn "sessions: the stale marker is removed" bash -c "ls $c/sessions/2.json $c/ses
 t "sessions: a real running marker kept" test -f "$c/sessions/1.json"
 # a new session with no transcript yet
 mkdir -p "$c/session-env/s6"; echo '{"display":"brand new one","project":"/q","sessionId":"s6"}' >>"$c/history.jsonl"
-t "sessions: lists a session with no transcript" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'brand new one.*/q\$'"
+t "sessions: lists a session with no transcript" bash -c "HOME=$c CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'brand new one.*/q\$'"
 t "sessions: purges a session with no transcript" cs --purge s6
 tn "sessions: its traces gone" bash -c "ls -d $c/session-env/s6 2>/dev/null | grep -q . || grep -q s6 $c/history.jsonl"
+# copies made by forking: purged with the original, unless running
+fork() { printf '{"cwd":"/p"}\n{"type":"derived-from","v":1,"sessionId":"%s","sessions":[{"type":"claude_code_session","id":"%s","via":"%s"}]}\n' "$1" "$2" "$3"; }
+fork s8 s0 subprocess >"$c/projects/-p/s8.jsonl"; fork s9 s8 fork >"$c/projects/-p/s9.jsonl"; fork s10 s9 fork >"$c/projects/-p/s10.jsonl"
+fork s11 s8 subprocess >"$c/projects/-p/s11.jsonl"; fork s3 s8 fork >>"$c/projects/-p/s3.jsonl"
+t "sessions: purges a forked session" cs --purge s8
+tn "sessions: its copies gone, copies of copies too" bash -c "ls $c/projects/-p/s8.jsonl $c/projects/-p/s9.jsonl $c/projects/-p/s10.jsonl 2>/dev/null | grep -q ."
+t "sessions: a session it only started is kept" test -f "$c/projects/-p/s11.jsonl"
+t "sessions: a running copy is kept" test -f "$c/projects/-p/s3.jsonl"
+# a last-session pointer to a session that no longer exists (written back by a running Claude Code)
+printf '{"projects":{"/p":{"lastSessionId": "gone1"},"/q":{"lastSessionId": "s2"}}}\n' >"$c/.claude.json"
+cs --list >/dev/null
+tn "sessions: a pointer to a purged session is cleared" grep -q gone1 "$c/.claude.json"
+t "sessions: a pointer to a live session is kept" grep -q '"s2"' "$c/.claude.json"
+# sessions in both the default folder and CLAUDE_CONFIG_DIR
+mkdir -p "$c/.claude/projects/-r"; printf '%s\n' '{"cwd":"/r"}' '{"aiTitle":"from the default folder"}' >"$c/.claude/projects/-r/s13.jsonl"
+t "sessions: lists sessions from both folders" bash -c "HOME=$c CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'from the default folder'"
+t "sessions: purges one from the default folder" cs --purge s13
+tn "sessions: and it is gone" test -e "$c/.claude/projects/-r/s13.jsonl"
 if command -v script >/dev/null && script -q /dev/null true </dev/null >/dev/null 2>&1; then   # macOS-style script(1)
   touch -t 203001010000 "$c/projects/-p/s2.jsonl"   # newest, so it's the highlighted top row
   (sleep 1; printf 'p'; sleep 0.5; printf 'q') | HOME=$c CLAUDE_CONFIG_DIR=$c TERM=xterm script -q /dev/null "$here/claude-sessions" >/dev/null 2>&1
