@@ -31,6 +31,9 @@ t "sessions: lists all three" bash -c "[ \"\$(CLAUDE_CONFIG_DIR=$c '$here/claude
 t "sessions: shows Claude's title" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'Fix the login page'"
 t "sessions: falls back to the first prompt" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q 'first prompt of s2'"
 t "sessions: shows the folder" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q '/p\$'"
+printf '{"cwd":"%s/proj"}\n' "$HOME" >"$c/projects/-p/s4.jsonl"
+t "sessions: shows the home folder as ~" bash -c "CLAUDE_CONFIG_DIR=$c '$here/claude-sessions' --list | grep -q ' ~/proj\$'"
+rm -f "$c/projects/-p/s4.jsonl"
 t "sessions: purges one" cs --purge s1
 tn "sessions: refuses a running one" cs --purge s3
 tn "sessions: refuses an unknown id" cs --purge nope

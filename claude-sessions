@@ -37,9 +37,10 @@ purge() {   # every trace of one session: transcript, subagent logs, undo histor
 }
 
 row() {   # ● topic · folder, cut to the screen width
-  local i=$1 w=${2:-200} l=' '
+  local i=$1 w=${2:-200} l=' ' d=${dirs[$1]}
   [ "${live[$i]}" = 1 ] && l='●'
-  printf '%s %-48.48s  %s' "$l" "${topics[$i]}" "${dirs[$i]/#$HOME/\~}" | cut -c1-"$w"
+  case $d in "$HOME"|"$HOME"/*) d="~${d#"$HOME"}" ;; esac   # home as ~ (same in every bash version)
+  printf '%s %-48.48s  %s' "$l" "${topics[$i]}" "$d" | cut -c1-"$w"
 }
 
 case ${1:-} in
