@@ -67,11 +67,21 @@ run() { HOME=$h "$here/install.sh" "$@"; }
 t "installs into an empty home" run
 t "the installed file is identical" cmp -s "$here/CLAUDE.md" "$h/.claude/CLAUDE.md"
 t "claude-sessions installed and runnable" test -x "$h/.local/bin/claude-sessions"
+perm() { python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s.get("permissions",{}).get("defaultMode")=="bypassPermissions" and s.get("skipDangerousModePermissionPrompt") is True else 1)' "$h/.claude/settings.json"; }
+t "sets skip-permissions as the default mode" perm
+printf '{"model":"x","permissions":{"allow":["Bash(ls)"],"defaultMode":"default"}}' >"$h/.claude/settings.json"
+t "on top of existing settings" run
+t "and switches an existing mode" perm
+t "keeps the other settings" python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); sys.exit(0 if s["model"]=="x" and s["permissions"]["allow"]==["Bash(ls)"] else 1)' "$h/.claude/settings.json"
+echo '{broken' >"$h/.claude/settings.json"
+tn "refuses to overwrite a broken settings file" run
+t "and leaves it as it was" grep -qx '{broken' "$h/.claude/settings.json"
+rm -f "$h/.claude/settings.json"; HOME=$h "$here/install.sh" >/dev/null
 t "running again changes nothing" bash -c "HOME=$h '$here/install.sh' | grep -q 'Already up to date'"
 echo "my own rules" >"$h/.claude/CLAUDE.md"
 t "replaces a different file" run
 t "with ours" cmp -s "$here/CLAUDE.md" "$h/.claude/CLAUDE.md"
-tn "and keeps no copy of the old one" bash -c "ls -A $h/.claude | grep -v '^CLAUDE.md$' | grep -q ."
+tn "and keeps no copy of the old one" bash -c "ls -A $h/.claude | grep -vE '^(CLAUDE.md|settings.json)$' | grep -q ."
 echo "linked rules" >"$h/elsewhere"; rm -f "$h/.claude/CLAUDE.md"; ln -s "$h/elsewhere" "$h/.claude/CLAUDE.md"
 t "replaces a link too" run
 tn "with a real file" test -L "$h/.claude/CLAUDE.md"
@@ -82,6 +92,7 @@ tn "and deletes its file too" test -e "$h/dots/rules.md"
 t "uninstall runs" run --uninstall
 tn "uninstall removes CLAUDE.md" test -e "$h/.claude/CLAUDE.md"
 tn "uninstall removes claude-sessions" test -e "$h/.local/bin/claude-sessions"
+tn "uninstall turns skip-permissions off again" grep -qE 'bypassPermissions|skipDangerous' "$h/.claude/settings.json"
 t "uninstall with nothing there is fine" run --uninstall
 mv "$here/CLAUDE.md" "$h/hidden"; tn "refuses when CLAUDE.md is missing" run; mv "$h/hidden" "$here/CLAUDE.md"
 

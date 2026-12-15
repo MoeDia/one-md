@@ -10,7 +10,7 @@ Works on macOS and any Linux.
 git clone https://github.com/MoeDia/one-md.git && one-md/install.sh
 ```
 
-This puts `CLAUDE.md` at `~/.claude/CLAUDE.md`, which Claude Code reads at the start of every session, and `claude-sessions` in `~/.local/bin`. Check it in Claude Code with `/memory`.
+This puts `CLAUDE.md` at `~/.claude/CLAUDE.md`, which Claude Code reads at the start of every session, and `claude-sessions` in `~/.local/bin`, and makes skip-permissions mode the default (see below). Check it in Claude Code with `/memory`.
 
 | To | Run |
 |---|---|
@@ -48,7 +48,7 @@ Lists your sessions newest first, each with its topic and the folder it ran in. 
 
 - **It gives Claude wide permission.** Claude may push, deploy, use sudo and use credentials without asking. It still stops before spending money, permanently deleting real data and messaging people. Edit the "Permission" section for less.
 - **Instructions, not locks.** `CLAUDE.md` is context, not enforcement. A rule that must never break belongs in a [hook](https://code.claude.com/docs/en/hooks-guide.md).
-- **Prompts are a separate setting.** Whether Claude Code asks before each command is set in `~/.claude/settings.json`. Auto mode keeps a safety check while removing most prompts: `{ "permissions": { "defaultMode": "auto" } }`.
+- **It turns off every permission prompt.** The installer sets `"permissions": { "defaultMode": "bypassPermissions" }` and `"skipDangerousModePermissionPrompt": true` in `~/.claude/settings.json`, so every session runs as if started with `--dangerously-skip-permissions`. Nothing checks commands before they run, and the "stops" above depend only on Claude following `CLAUDE.md`. Claude Code's docs advise this mode only in containers or VMs, and it refuses to start this way as root or under sudo. Your other settings are kept, and `--uninstall` turns it off again. For a safety check with few prompts, change the mode to `"auto"` after installing.
 - **Project files still apply.** A repo's own `CLAUDE.md` or `AGENTS.md` loads too and wins on its specifics. What you say in the conversation wins over both.
 
 ## Test
